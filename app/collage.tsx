@@ -13,7 +13,7 @@ import {
 } from 'react-native';
 import * as ImagePicker from 'expo-image-picker';
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { CollageLayer, Keyframe, copyImageIntoProject, createProject, getProject, Project, saveProject } from '../lib/projects';
+import { CollageLayer, CameraKeyframe, Keyframe, copyImageIntoProject, createProject, getProject, Project, saveProject } from '../lib/projects';
 
 const PRESETS = [
   { id: 'scrap', name: 'سكراب بوك', background: '#E9DFC9' },
@@ -47,6 +47,21 @@ function interpolateFrames(layer: CollageLayer, time: number): Partial<CollageLa
     rotation: interpolate(previous.rotation, next.rotation),
     opacity: interpolate(previous.opacity, next.opacity),
   };
+}
+
+function interpolateCamera(frames: CameraKeyframe[], time: number) {
+  if (!frames.length) return { x: 0, y: 0, scale: 1 };
+  const ordered = [...frames].sort((a, b) => a.time - b.time);
+  if (time <= ordered[0].time) return ordered[0];
+  const last = ordered[ordered.length - 1];
+  if (time >= last.time) return last;
+  const nextIndex = ordered.findIndex(frame => frame.time >= time);
+  const previous = ordered[nextIndex - 1];
+  const next = ordered[nextIndex];
+  const progress = (time - previous.time) / (next.time - previous.time);
+  const eased = progress * progress * (3 - 2 * progress);
+  const blend = (a: number, b: number) => a + (b - a) * eased;
+  return { x: blend(previous.x, next.x), y: blend(previous.y, next.y), scale: blend(previous.scale, next.scale) };
 }
 
 function CanvasLayerView({
@@ -142,6 +157,7 @@ export default function CollageStudio() {
   const canvasHeight = project?.ratio === '9:16'
     ? canvasWidth * 16 / 9
     : project?.ratio === '1:1' ? canvasWidth : canvasWidth * 9 / 16;
+  const camera = interpolateCamera(project?.cameraKeyframes ?? [], playhead);
 
   useEffect(() => {
     let active = true;
@@ -298,6 +314,98 @@ export default function CollageStudio() {
     updateLayer(selected.id, { z });
   }
 
+  function applySmartLayout(layout: 'balanced' | 'storyboard' | 'editorial') {
+    if (!project || project.layers.length === 0) return;
+    const count = project.layers.length;
+    const positions = layout === 'balanced'
+      ? project.layers.map((_, index) => {
+          const columns = count === 1 ? 1 : count <= 4 ? 2 : 3;
+          const row = Math.floor(index / columns);
+          const column = index % columns;
+          const rows = Math.ceil(count / columns);
+          return {
+            x: 4 + column * (92 / columns),
+            y: 4 + row * (92 / rows),
+            w: 84 / columns,
+            h: 84 / rows,
+          };
+        })
+      : layout === 'storyboard'
+        ? project.layers.map((_, index) => ({
+            x: 6,
+            y: 5 + index * (78 / Math.max(count, 1)),
+            w: 88,
+            h: 52 / Math.max(count, 1),
+          }))
+        : project.layers.map((_, index) => ({
+            x: index % 2 === 0 ? 7 : 48,
+            y: index < 2 ? 8 : 42 + (index % 2) * 8,
+            w: 45,
+            h: index === 0 ? 42 : 32,
+          }));
+    setProject({
+      ...project,
+      layers: project.layers.map((layer, index) => ({
+        ...layer,
+        ...positions[index],
+        rotation: layout === 'balanced' ? 0 : layer.rotation,
+      })),
+    });
+  }
+
+  function applyMotionPreset(preset: 'fade' | 'slide' | 'zoom' | 'spin') {
+    if (!selected || !project) return;
+    const start: Keyframe = {
+      id: makeId(),
+      time: 0,
+      x: selected.x,
+      y: selected.y,
+      w: selected.w,
+      h: selected.h,
+      rotation: selected.rotation,
+      opacity: selected.opacity,
+    };
+    const end: Keyframe = {
+      id: makeId(),
+      time: project.duration,
+      x: preset === 'slide' ? Math.min(selected.x + 18, 100 - selected.w) : selected.x,
+      y: preset === 'slide' ? selected.y : selected.y,
+      w: preset === 'zoom' ? Math.min(selected.w * 1.25, 100) : selected.w,
+      h: preset === 'zoom' ? Math.min(selected.h * 1.25, 100) : selected.h,
+      rotation: preset === 'spin' ? selected.rotation + 360 : selected.rotation,
+      opacity: selected.opacity,
+    };
+    const startFrame = preset === 'fade' ? { ...start, opacity: 0 } : preset === 'slide' ? { ...start, x: Math.max(0, selected.x - 18) } : preset === 'zoom' ? { ...start, w: selected.w * 0.75, h: selected.h * 0.75 } : { ...start, rotation: selected.rotation - 360 };
+    updateLayer(selected.id, { keyframes: [startFrame, end] });
+  }
+
+  function captureCameraKeyframe() {
+    if (!project) return;
+    const frame: CameraKeyframe = {
+      id: makeId(),
+      time: Math.round(playhead * 10) / 10,
+      x: camera.x,
+      y: camera.y,
+      scale: camera.scale,
+    };
+    const frames = [...project.cameraKeyframes.filter(item => Math.abs(item.time - frame.time) > 0.05), frame]
+      .sort((a, b) => a.time - b.time);
+    setProject({ ...project, cameraKeyframes: frames });
+  }
+
+  function applyCameraPreset(preset: 'push' | 'pan-right' | 'pan-left') {
+    if (!project) return;
+    const from: CameraKeyframe = { id: makeId(), time: 0, x: 0, y: 0, scale: preset === 'push' ? 1 : 1.08 };
+    const to: CameraKeyframe = {
+      id: makeId(),
+      time: project.duration,
+      x: preset === 'pan-right' ? -8 : preset === 'pan-left' ? 8 : 0,
+      y: 0,
+      scale: preset === 'push' ? 1.18 : 1.08,
+    };
+    setProject({ ...project, cameraKeyframes: [from, to] });
+  }
+
   function captureKeyframe() {
     if (!selected) return;
     const frame: Keyframe = {
@@ -352,19 +460,48 @@ export default function CollageStudio() {
         <Text style={c.section}>لوحة العمل</Text>
         <Text style={c.hint}>{project.layers.length} طبقة · اسحب لتحريكها</Text>
       </View>
-      <View style={[c.canvas, { width: canvasWidth, height: canvasHeight, backgroundColor: project.background }]}>
-        {orderedLayers.map(layer => (
-          <CanvasLayerView
-            key={layer.id}
-            layer={layer}
-            selected={selectedId === layer.id}
-            canvasWidth={canvasWidth}
-            canvasHeight={canvasHeight}
-            onSelect={setSelectedId}
-            onMove={moveLayer}
-            renderState={interpolateFrames(layer, playhead)}
-          />
-        ))}
+      <View
+        style={[
+          c.canvas,
+          {
+            width: canvasWidth,
+            height: canvasHeight,
+            backgroundColor: project.background,
+            transform: [
+              { translateX: camera.x },
+              { translateY: camera.y },
+              { scale: camera.scale },
+            ],
+          },
+        ]}
+      >
+        {orderedLayers.map(layer => {
+          let renderState = interpolateFrames(layer, playhead);
+          if (layer.parentId) {
+            const parent = project.layers.find(item => item.id === layer.parentId);
+            if (parent) {
+              const parentFrame = interpolateFrames(parent, playhead);
+              const childFrame = renderState;
+              renderState = {
+                ...childFrame,
+                x: (typeof childFrame.x === 'number' ? childFrame.x : layer.x) + (typeof parentFrame.x === 'number' ? parentFrame.x - parent.x : 0),
+                y: (typeof childFrame.y === 'number' ? childFrame.y : layer.y) + (typeof parentFrame.y === 'number' ? parentFrame.y - parent.y : 0),
+              };
+            }
+          }
+          return (
+            <CanvasLayerView
+              key={layer.id}
+              layer={layer}
+              selected={selectedId === layer.id}
+              canvasWidth={canvasWidth}
+              canvasHeight={canvasHeight}
+              onSelect={setSelectedId}
+              onMove={moveLayer}
+              renderState={renderState}
+            />
+          );
+        })}
         {project.layers.length === 0 && (
           <View pointerEvents="none" style={c.canvasEmpty}>
             <Text style={c.emptyIcon}>＋</Text>
@@ -391,6 +528,15 @@ export default function CollageStudio() {
             <Pressable style={c.addButton} onPress={() => addLayer('paper')}><Text style={c.addIcon}>▤</Text><Text style={c.addLabel}>ورقة</Text></Pressable>
             <Pressable style={c.addButton} onPress={() => addLayer('pin')}><Text style={c.addIcon}>●</Text><Text style={c.addLabel}>دبوس</Text></Pressable>
             <Pressable style={c.addButton} onPress={() => addLayer('line')}><Text style={c.addIcon}>／</Text><Text style={c.addLabel}>خيط</Text></Pressable>
+            <Pressable
+              style={c.addButton}
+              onPress={() => Alert.alert(
+                'Auto Cutout',
+                'فصل الخلفية غير متاح في هذه المرحلة بدون مكتبة Segmentation آمنة ومتوافقة مع الجهاز. لا يتم تقديمها كميزة مفعلة.',
+              )}
+            >
+              <Text style={c.addIcon}>✂</Text><Text style={c.addLabel}>قص تلقائي*</Text>
+            </Pressable>
           </View>
           <TextInput value={caption} onChangeText={setCaption} placeholder="اكتب النص قبل إضافته" placeholderTextColor="#7F899C" style={c.input} />
           <Text style={c.hint}>المس الطبقة لتحديدها، واسحبها إلى مكانها.</Text>
@@ -411,6 +557,33 @@ export default function CollageStudio() {
           <View style={c.chips}>
             {PRESETS.map(preset => (
               <Pressable key={preset.id} onPress={() => { setPresetId(preset.id); setProject({ ...project, background: preset.background }); }} style={[c.color, { backgroundColor: preset.background, borderColor: project.background === preset.background ? '#A58CFF' : '#50596B' }]} />
+            ))}
+          </View>
+          <Text style={c.label}>Smart Layout</Text>
+          <View style={c.controlRow}>
+            <Pressable style={c.chip} onPress={() => applySmartLayout('balanced')}><Text style={c.chipText}>توزيع متوازن</Text></Pressable>
+            <Pressable style={c.chip} onPress={() => applySmartLayout('storyboard')}><Text style={c.chipText}>لوحة قصة</Text></Pressable>
+            <Pressable style={c.chip} onPress={() => applySmartLayout('editorial')}><Text style={c.chipText}>مجلة</Text></Pressable>
+          </View>
+          <Text style={c.label}>Style Generator</Text>
+          <View style={c.controlRow}>
+            {([
+              ['clean', 'نظيف'],
+              ['scrap', 'قصاصات'],
+              ['vintage', 'قديم'],
+              ['editorial', 'مجلة'],
+            ] as const).map(([style, label]) => (
+              <Pressable
+                key={style}
+                onPress={() => setProject({
+                  ...project,
+                  style,
+                  background: style === 'vintage' ? '#E9DFC9' : style === 'editorial' ? '#F2F0EB' : style === 'scrap' ? '#D8C7A8' : '#263447',
+                })}
+                style={[c.chip, project.style === style && c.chipOn]}
+              >
+                <Text style={c.chipText}>{label}</Text>
+              </Pressable>
             ))}
           </View>
           {selected && <>
@@ -456,6 +629,23 @@ export default function CollageStudio() {
                 <Pressable style={c.chip} onPress={() => changeLayerOrder('front')}><Text style={c.chipText}>للأمام ↑</Text></Pressable>
                 <Pressable style={c.chip} onPress={() => changeLayerOrder('back')}><Text style={c.chipText}>للخلف ↓</Text></Pressable>
                 <Pressable style={c.chip} onPress={() => { setProject({ ...project, layers: project.layers.filter(layer => layer.id !== selected.id) }); setSelectedId(null); }}><Text style={c.deleteText}>حذف</Text></Pressable>
+              </View>
+              <Text style={c.label}>Layer Parenting</Text>
+              <View style={c.controlRow}>
+                {project.layers.filter(layer => layer.id !== selected.id).map(parent => (
+                  <Pressable
+                    key={parent.id}
+                    style={[c.chip, selected.parentId === parent.id && c.chipOn]}
+                    onPress={() => updateLayer(selected.id, { parentId: selected.parentId === parent.id ? undefined : parent.id })}
+                  >
+                    <Text style={c.chipText}>{selected.parentId === parent.id ? '✓ ' : ''}ربط بـ {parent.kind === 'text' ? 'النص' : parent.kind === 'image' ? 'الصورة' : 'طبقة'}</Text>
+                  </Pressable>
+                ))}
+                {selected.parentId && (
+                  <Pressable style={c.chip} onPress={() => updateLayer(selected.id, { parentId: undefined })}>
+                    <Text style={c.chipText}>فصل المجموعة</Text>
+                  </Pressable>
+                )}
               </View>
               {selected.kind === 'text' && (
                 <TextInput value={selected.text} onChangeText={text => updateLayer(selected.id, { text })} placeholder="تحرير النص" placeholderTextColor="#7F899C" style={c.input} />
@@ -510,6 +700,29 @@ export default function CollageStudio() {
             <View style={[c.timelinePlayhead, { left: `${project.duration ? playhead / project.duration * 100 : 0}%` }]} />
           </View>
 
+          {selected && (
+            <>
+              <Text style={c.label}>Motion Presets · One-Click Animation</Text>
+              <View style={c.controlRow}>
+                <Pressable style={c.chip} onPress={() => applyMotionPreset('fade')}><Text style={c.chipText}>Fade</Text></Pressable>
+                <Pressable style={c.chip} onPress={() => applyMotionPreset('slide')}><Text style={c.chipText}>Slide</Text></Pressable>
+                <Pressable style={c.chip} onPress={() => applyMotionPreset('zoom')}><Text style={c.chipText}>Zoom</Text></Pressable>
+                <Pressable style={c.chip} onPress={() => applyMotionPreset('spin')}><Text style={c.chipText}>Spin</Text></Pressable>
+              </View>
+            </>
+          )}
+
+          <Text style={c.label}>Camera Movement</Text>
+          <View style={c.controlRow}>
+            <Pressable style={c.chip} onPress={() => applyCameraPreset('push')}><Text style={c.chipText}>Push In</Text></Pressable>
+            <Pressable style={c.chip} onPress={() => applyCameraPreset('pan-right')}><Text style={c.chipText}>Pan Right</Text></Pressable>
+            <Pressable style={c.chip} onPress={() => applyCameraPreset('pan-left')}><Text style={c.chipText}>Pan Left</Text></Pressable>
+            <Pressable style={c.chip} onPress={captureCameraKeyframe}><Text style={c.chipText}>إطار كاميرا</Text></Pressable>
+          </View>
+          {project.cameraKeyframes.length > 0 && (
+            <Text style={c.hint}>{project.cameraKeyframes.length} إطار كاميرا · التكبير الحالي {Math.round(camera.scale * 100)}٪</Text>
+          )}
+
           {selected ? (
             <>
               <Text style={c.label}>مفاتيح الحركة للطبقة المحددة</Text>
@@ -541,7 +754,7 @@ export default function CollageStudio() {
 
       <View style={c.notice}>
         <Text style={c.noticeTitle}>حالة الميزات</Text>
-        <Text style={c.noticeText}>تحريك الطبقات وتعديلها وحفظ المشروع وKeyframes الموضعية تعمل داخل المعاينة. تحرير المسارات المتعددة وتصدير MP4 لم تُنفذ بعد.</Text>
+        <Text style={c.noticeText}>تعمل Smart Layout وStyle Generator وMotion Presets وCamera وLayer Parenting وKeyframes في المعاينة مع الحفظ المحلي. Auto Cutout يعتمد على نموذج segmentation غير متاح حاليًا؛ تحرير المسارات وتصدير MP4 لم يُنفذا بعد.</Text>
       </View>
     </ScrollView>
   );

@@ -12,6 +12,11 @@ Android-first Arabic collage editor built with Expo SDK 54, React Native, and Ty
 - Imported images are copied into the app's local project storage.
 - Import and local playback of video files (preview only).
 - Per-layer keyframes for position, scale, rotation, and opacity with smooth interpolation and scene preview.
+- Smart Layout presets that visibly redistribute every layer.
+- One-click motion presets, a Motion Presets panel, and virtual camera push/pan keyframes.
+- Layer Parenting to move child layers with a parent.
+- Style Generator presets for clean, scrap, vintage, and editorial looks.
+- Auto Cutout is shown as a capability check and is not claimed until on-device segmentation is available.
 
 Video editing, project-linked video tracks, audio tracks, animated templates, and MP4 export are **not implemented**. This repository does not yet produce a release APK or claim export support.
 

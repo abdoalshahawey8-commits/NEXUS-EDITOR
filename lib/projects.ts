@@ -13,6 +13,14 @@ export type Keyframe = {
   opacity: number;
 };
 
+export type CameraKeyframe = {
+  id: string;
+  time: number;
+  x: number;
+  y: number;
+  scale: number;
+};
+
 export type CollageLayer = {
   id: string;
   kind: LayerKind;
@@ -28,6 +36,7 @@ export type CollageLayer = {
   visible: boolean;
   locked: boolean;
   keyframes: Keyframe[];
+  parentId?: string;
 };
 
 export type Project = {
@@ -38,6 +47,8 @@ export type Project = {
   ratio: '16:9' | '9:16' | '1:1';
   layers: CollageLayer[];
   duration: number;
+  style: 'clean' | 'scrap' | 'vintage' | 'editorial';
+  cameraKeyframes: CameraKeyframe[];
 };
 
 const root = FileSystem.documentDirectory
@@ -69,6 +80,8 @@ export async function loadProjects(): Promise<Project[]> {
   return (data as Project[]).map(project => ({
     ...project,
     duration: Number.isFinite(project.duration) ? project.duration : 4,
+    style: project.style ?? 'clean',
+    cameraKeyframes: Array.isArray(project.cameraKeyframes) ? project.cameraKeyframes : [],
     layers: project.layers.map(layer => ({
       ...layer,
       keyframes: Array.isArray(layer.keyframes) ? layer.keyframes : [],
@@ -91,6 +104,8 @@ export async function createProject(title = 'مشروع جديد'): Promise<Proj
     ratio: '16:9',
     layers: [],
     duration: 4,
+    style: 'clean',
+    cameraKeyframes: [],
   };
   await writeProjects([project, ...projects]);
   return project;
