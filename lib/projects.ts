@@ -21,6 +21,16 @@ export type CameraKeyframe = {
   scale: number;
 };
 
+export type TimelineClip = {
+  id: string;
+  kind: 'image' | 'video' | 'text' | 'audio';
+  uri?: string;
+  label: string;
+  track: number;
+  start: number;
+  duration: number;
+};
+
 export type CollageLayer = {
   id: string;
   kind: LayerKind;
@@ -49,6 +59,7 @@ export type Project = {
   duration: number;
   style: 'clean' | 'scrap' | 'vintage' | 'editorial';
   cameraKeyframes: CameraKeyframe[];
+  clips: TimelineClip[];
 };
 
 const root = FileSystem.documentDirectory
@@ -82,6 +93,7 @@ export async function loadProjects(): Promise<Project[]> {
     duration: Number.isFinite(project.duration) ? project.duration : 4,
     style: project.style ?? 'clean',
     cameraKeyframes: Array.isArray(project.cameraKeyframes) ? project.cameraKeyframes : [],
+    clips: Array.isArray(project.clips) ? project.clips : [],
     layers: project.layers.map(layer => ({
       ...layer,
       keyframes: Array.isArray(layer.keyframes) ? layer.keyframes : [],
@@ -106,6 +118,7 @@ export async function createProject(title = 'مشروع جديد'): Promise<Proj
     duration: 4,
     style: 'clean',
     cameraKeyframes: [],
+    clips: [],
   };
   await writeProjects([project, ...projects]);
   return project;

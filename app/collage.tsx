@@ -13,7 +13,7 @@ import {
 } from 'react-native';
 import * as ImagePicker from 'expo-image-picker';
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { CollageLayer, CameraKeyframe, Keyframe, copyImageIntoProject, createProject, getProject, Project, saveProject } from '../lib/projects';
+import { CollageLayer, CameraKeyframe, Keyframe, TimelineClip, copyImageIntoProject, createProject, getProject, Project, saveProject } from '../lib/projects';
 
 const PRESETS = [
   { id: 'scrap', name: 'سكراب بوك', background: '#E9DFC9' },
@@ -138,7 +138,7 @@ function CanvasLayerView({
 
 export default function CollageStudio() {
   const router = useRouter();
-  const { projectId } = useLocalSearchParams<{ projectId?: string }>();
+  const { projectId, asset, template } = useLocalSearchParams<{ projectId?: string; asset?: string; template?: string }>();
   const { width: screenWidth } = useWindowDimensions();
   const canvasWidth = Math.min(screenWidth - 36, 520);
   const [project, setProject] = useState<Project | null>(null);
@@ -166,8 +166,42 @@ export default function CollageStudio() {
         const existing = projectId ? await getProject(projectId) : undefined;
         const next = existing ?? await createProject();
         if (active) {
-          setProject(next);
-          setPresetId(PRESETS.find(preset => preset.background === next.background)?.id ?? '');
+          let opened = { ...next };
+          if (template) {
+            const templateStyles: Record<string, { background: string; ratio: '16:9' | '9:16' | '1:1'; style: Project['style'] }> = {
+              scrapbook: { background: '#E9DFC9', ratio: '16:9', style: 'scrap' },
+              vintage: { background: '#E9DFC9', ratio: '16:9', style: 'vintage' },
+              documentary: { background: '#263447', ratio: '16:9', style: 'clean' },
+              board: { background: '#6F5947', ratio: '16:9', style: 'vintage' },
+              film: { background: '#17191F', ratio: '16:9', style: 'editorial' },
+              paper: { background: '#E7EAF0', ratio: '1:1', style: 'scrap' },
+              journal: { background: '#F2F0EB', ratio: '9:16', style: 'editorial' },
+              newspaper: { background: '#D8D2C4', ratio: '16:9', style: 'vintage' },
+            };
+            const value = templateStyles[template] ?? templateStyles.scrap;
+            opened = { ...opened, background: value.background, ratio: value.ratio, style: value.style };
+          }
+          if (asset) {
+            const kind: CollageLayer['kind'] = asset === 'text' ? 'text' : asset === 'paper' ? 'paper' : asset === 'pin' ? 'pin' : asset === 'line' ? 'line' : 'paper';
+            const layer: CollageLayer = {
+              id: makeId(),
+              kind,
+              text: kind === 'text' ? 'عنوان القصة' : undefined,
+              x: 20,
+              y: 25,
+              w: kind === 'text' ? 60 : kind === 'line' ? 60 : 35,
+              h: kind === 'text' ? 14 : kind === 'line' ? 2 : 35,
+              rotation: kind === 'line' ? -8 : 0,
+              opacity: 1,
+              z: opened.layers.length,
+              visible: true,
+              locked: false,
+              keyframes: [],
+            };
+            opened = { ...opened, layers: [...opened.layers, layer] };
+          }
+          setProject(opened);
+          setPresetId(PRESETS.find(preset => preset.background === opened.background)?.id ?? '');
         }
       } catch {
         Alert.alert('تعذر فتح المشروع', 'لم نتمكن من قراءة المشروع المحفوظ.');
@@ -178,7 +212,7 @@ export default function CollageStudio() {
     }
     void openProject();
     return () => { active = false; };
-  }, [projectId, router]);
+  }, [asset, projectId, router, template]);
 
   useEffect(() => {
     if (!project || loading) return;
@@ -238,10 +272,12 @@ export default function CollageStudio() {
       });
       if (result.canceled || !project) return;
       const added: CollageLayer[] = [];
+      const clips: TimelineClip[] = [];
       for (const [index, asset] of result.assets.entries()) {
         const uri = await copyImageIntoProject(project.id, asset.uri);
+        const layerId = makeId();
         added.push({
-          id: makeId(),
+          id: layerId,
           kind: 'image',
           uri,
           x: 7 + (index % 3) * 25,
@@ -255,8 +291,17 @@ export default function CollageStudio() {
           locked: false,
           keyframes: [],
         });
+        clips.push({
+          id: makeId(),
+          kind: 'image',
+          uri,
+          label: asset.fileName ?? `صورة ${index + 1}`,
+          track: 0,
+          start: index * 0.5,
+          duration: project.duration,
+        });
       }
-      setProject(current => current ? { ...current, layers: [...current.layers, ...added] } : current);
+      setProject(current => current ? { ...current, layers: [...current.layers, ...added], clips: [...current.clips, ...clips] } : current);
       if (added[0]) setSelectedId(added[0].id);
     } catch {
       Alert.alert('تعذر استيراد الصور', 'لم نتمكن من نسخ الصور إلى ملفات المشروع.');
@@ -280,7 +325,14 @@ export default function CollageStudio() {
       locked: false,
       keyframes: [],
     };
-    setProject({ ...project, layers: [...project.layers, layer] });
+    setProject({
+      ...project,
+      layers: [...project.layers, layer],
+      clips: kind === 'text' ? [
+        ...project.clips,
+        { id: makeId(), kind: 'text', label: layer.text ?? 'نص', track: 1, start: 0, duration: project.duration },
+      ] : project.clips,
+    });
     setSelectedId(layer.id);
   }
 

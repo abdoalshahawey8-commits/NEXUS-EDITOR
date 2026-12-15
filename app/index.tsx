@@ -109,6 +109,10 @@ export default function Home() {
         <Pressable onPress={() => router.push('/video-preview')} style={s.videoButton}>
           <Text style={s.videoButtonText}>▶  معاينة فيديو</Text>
         </Pressable>
+        <View style={s.quickLinks}>
+          <Pressable onPress={() => router.push('/templates')} style={s.quickLink}><Text style={s.quickLinkText}>▧ القوالب</Text></Pressable>
+          <Pressable onPress={() => router.push('/assets')} style={s.quickLink}><Text style={s.quickLinkText}>✂ الأصول</Text></Pressable>
+        </View>
       </View>
 
       <View style={s.sectionHead}>
@@ -214,6 +218,9 @@ const s = StyleSheet.create({
   createText: { color: '#FFF', fontWeight: '800', fontSize: 14 },
   videoButton: { alignItems: 'center', padding: 12, borderRadius: 11, marginTop: 9, backgroundColor: '#1C1B2A', borderWidth: 1, borderColor: '#3A3458' },
   videoButtonText: { color: '#C8B9FF', fontWeight: '700', fontSize: 12 },
+  quickLinks: { flexDirection: 'row', gap: 9, marginTop: 9 },
+  quickLink: { flex: 1, alignItems: 'center', padding: 11, borderRadius: 11, backgroundColor: '#171D2B', borderWidth: 1, borderColor: '#303951' },
+  quickLinkText: { color: '#D5D9E5', fontSize: 11, fontWeight: '700' },
   pressed: { opacity: 0.75 },
   sectionHead: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: 5 },
   sectionTitle: { color: '#F1F3F9', fontWeight: '800', fontSize: 16 },
