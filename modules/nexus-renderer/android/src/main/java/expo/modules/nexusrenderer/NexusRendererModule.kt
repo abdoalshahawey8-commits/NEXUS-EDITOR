@@ -209,7 +209,7 @@ class NexusRendererModule : Module() {
               paint.textSize = (layerH * 0.42f).toFloat().coerceAtLeast(24f)
               paint.setTypeface(android.graphics.Typeface.create("sans-serif", android.graphics.Typeface.BOLD))
               val text = string(layer["text"], "عنوان")
-              canvas.drawText(text, layerW.toFloat() - 8f, layerH * 0.7f, paint)
+              canvas.drawText(text, layerW.toFloat() - 8f, (layerH * 0.7).toFloat(), paint)
             }
             "paper" -> {
               paint.color = 0xFFF5EBD8.toInt()
@@ -221,12 +221,12 @@ class NexusRendererModule : Module() {
             }
             "pin" -> {
               paint.color = 0xFFC94B48.toInt()
-              canvas.drawCircle(layerW / 2f, layerH / 2f, layerW.coerceAtMost(layerH).toFloat() / 2f, paint)
+              canvas.drawCircle((layerW / 2.0).toFloat(), (layerH / 2.0).toFloat(), (layerW.coerceAtMost(layerH) / 2.0).toFloat(), paint)
             }
             "line" -> {
               paint.color = 0xFFB63E38.toInt()
               paint.strokeWidth = 6f
-              canvas.drawLine(0f, layerH / 2f, layerW.toFloat(), layerH / 2f, paint)
+              canvas.drawLine(0f, (layerH / 2.0).toFloat(), layerW.toFloat(), (layerH / 2.0).toFloat(), paint)
             }
           }
           canvas.restore()
