@@ -35,6 +35,7 @@ export default function ExportScreen() {
         height: isVertical ? (resolution === '1080' ? 1920 : 1280) : (resolution === '1080' ? 1080 : 720),
         fps,
         duration: project.duration,
+        audioUri: project.clips.find(clip => clip.kind === 'audio')?.uri,
         background: project.background,
         cameraKeyframes: project.cameraKeyframes,
         layers: project.layers.map(layer => ({
@@ -112,7 +113,7 @@ export default function ExportScreen() {
 
       <View style={s.notice}>
         <Text style={s.noticeTitle}>حدود الإصدار الحالي</Text>
-        <Text style={s.noticeText}>يُصدر المحرك الكولاج والصور والنصوص والمفاتيح والكاميرا. المسارات والفيديو والصوت المتزامن لا تُدمج بعد.</Text>
+        <Text style={s.noticeText}>يُصدر المحرك الكولاج والصور والنصوص والمفاتيح والكاميرا وأول مسار صوتي. طبقات الفيديو تُقرأ كإطارات ومنتج التزامن ما زال قيد الاختبار.</Text>
       </View>
 
       <Pressable disabled={exporting} onPress={() => void startExport()} style={[s.export, exporting && s.disabled]}>

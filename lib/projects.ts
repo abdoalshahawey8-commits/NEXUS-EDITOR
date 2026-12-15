@@ -1,6 +1,6 @@
 import * as FileSystem from 'expo-file-system/legacy';
 
-export type LayerKind = 'image' | 'text' | 'paper' | 'pin' | 'line';
+export type LayerKind = 'image' | 'video' | 'text' | 'paper' | 'pin' | 'line';
 
 export type Keyframe = {
   id: string;

@@ -20,6 +20,8 @@ Android-first Arabic collage editor built with Expo SDK 54, React Native, and Ty
 - Asset Library with reusable paper, sticker, frame, text, doodle, and shape elements.
 - Timeline clip data for image and text layers, connected to project persistence.
 - Native Android MP4 export for the collage canvas, 720p/1080p, 30/60 FPS.
+- Native video-frame rendering for video layers and first-audio-track muxing.
+- Unsigned release APK support through GitHub Actions; signed release requires repository signing secrets.
 - Native on-device ML Kit selfie cutout support.
 - Video and audio imports represented in project timeline tracks.
 - Native export currently renders the collage composition. It does not yet composite imported video clips or audio tracks.

@@ -2,7 +2,7 @@ import { requireNativeModule } from 'expo-modules-core';
 
 export type NexusLayer = {
   id: string;
-  kind: 'image' | 'text' | 'paper' | 'pin' | 'line';
+  kind: 'image' | 'video' | 'text' | 'paper' | 'pin' | 'line';
   uri?: string;
   text?: string;
   x: number;
@@ -31,6 +31,7 @@ export type CollageExportOptions = {
   height: 720 | 1280 | 1080 | 1920;
   fps: 30 | 60;
   duration: number;
+  audioUri?: string;
   background: string;
   cameraKeyframes: {
     time: number;

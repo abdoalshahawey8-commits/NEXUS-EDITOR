@@ -120,6 +120,7 @@ function CanvasLayerView({
       style={[
         layerStyle,
         layer.kind === 'image' && c.imageLayer,
+        layer.kind === 'video' && c.imageLayer,
         layer.kind === 'paper' && c.paperLayer,
         layer.kind === 'text' && c.textLayer,
         layer.kind === 'pin' && c.pinLayer,
@@ -130,6 +131,7 @@ function CanvasLayerView({
       {layer.kind === 'image' && layer.uri
         ? <Image source={{ uri: layer.uri }} style={c.image} />
         : null}
+      {layer.kind === 'video' && <View style={c.videoLayer}><Text style={c.videoLayerText}>فيديو</Text></View>}
       {layer.kind === 'text' && <Text numberOfLines={4} style={c.canvasText}>{layer.text}</Text>}
       {layer.kind === 'paper' && <View style={c.paperInner}><Text style={c.paperText}>ملاحظة</Text></View>}
       {layer.kind === 'pin' && <View style={c.pin} />}
@@ -331,7 +333,27 @@ export default function CollageStudio() {
         start: 0,
         duration: project.duration,
       };
-      setProject({ ...project, clips: [...project.clips, clip] });
+      if (kind === 'video') {
+        const layer: CollageLayer = {
+          id: makeId(),
+          kind: 'video',
+          uri: asset.uri,
+          x: 10,
+          y: 10,
+          w: 80,
+          h: 80,
+          rotation: 0,
+          opacity: 1,
+          z: project.layers.length,
+          visible: true,
+          locked: false,
+          keyframes: [],
+        };
+        setProject({ ...project, layers: [...project.layers, layer], clips: [...project.clips, clip] });
+        setSelectedId(layer.id);
+      } else {
+        setProject({ ...project, clips: [...project.clips, clip] });
+      }
       setTab('timeline');
     } catch {
       Alert.alert('تعذر الاستيراد', 'لم نتمكن من استيراد الملف المحدد.');
@@ -993,6 +1015,8 @@ const c = StyleSheet.create({
   emptyText: { color: '#777', fontSize: 11 },
   imageLayer: { borderWidth: 2, borderColor: '#F4EBDD', backgroundColor: '#D8D0C3', elevation: 5 },
   image: { width: '100%', height: '100%', resizeMode: 'cover' },
+  videoLayer: { flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: '#263447' },
+  videoLayerText: { color: '#DCE0EA', fontSize: 12, fontWeight: '800' },
   paperLayer: { backgroundColor: '#F5EBD8', padding: 5, elevation: 3 },
   paperInner: { flex: 1, borderWidth: 1, borderColor: '#D4C4A8', borderStyle: 'dashed', alignItems: 'center', justifyContent: 'center' },
   paperText: { color: '#786B59', fontSize: 10 },

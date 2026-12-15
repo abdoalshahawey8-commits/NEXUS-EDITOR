@@ -11,6 +11,8 @@ import android.graphics.PorterDuffXfermode
 import android.media.MediaCodec
 import android.media.MediaCodecInfo
 import android.media.MediaFormat
+import android.media.MediaExtractor
+import android.media.MediaMetadataRetriever
 import android.media.MediaMuxer
 import android.net.Uri
 import android.os.Build
@@ -152,6 +154,41 @@ class NexusRendererModule : Module() {
       var muxerStarted = false
       var sampleTime = 0L
 
+      var audioExtractor: MediaExtractor? = null
+      var audioTrackIndex = -1
+      val audioUriValue = string(options["audioUri"])
+      if (audioUriValue.isNotBlank()) {
+        try {
+          val extractor = MediaExtractor()
+          val uri = Uri.parse(audioUriValue)
+          if (uri.scheme == "file") {
+            extractor.setDataSource(uri.path!!)
+          } else {
+            val descriptor = context().contentResolver.openFileDescriptor(uri, "r")
+            if (descriptor != null) {
+              extractor.setDataSource(descriptor.fileDescriptor)
+              descriptor.close()
+            } else {
+              throw IllegalStateException("Could not open audio input")
+            }
+          }
+          for (index in 0 until extractor.trackCount) {
+            val format = extractor.getTrackFormat(index)
+            val mime = format.getString(MediaFormat.KEY_MIME) ?: ""
+            if (mime.startsWith("audio/")) {
+              extractor.selectTrack(index)
+              audioTrackIndex = muxer.addTrack(format)
+              audioExtractor = extractor
+              break
+            }
+          }
+        } catch (_: Throwable) {
+          audioExtractor?.release()
+          audioExtractor = null
+          audioTrackIndex = -1
+        }
+      }
+
       val layers = (options["layers"] as? List<*>)?.mapNotNull { it as? Map<String, Any?> }
         ?.sortedBy { number(it["z"]) } ?: emptyList()
       val cameraFrames = (options["cameraKeyframes"] as? List<*>)?.mapNotNull { it as? Map<String, Any?> }
@@ -201,6 +238,30 @@ class NexusRendererModule : Module() {
               } else {
                 paint.color = 0xFF6D7587.toInt()
                 canvas.drawRect(0f, 0f, layerW.toFloat(), layerH.toFloat(), paint)
+              }
+            }
+            "video" -> {
+              val retriever = MediaMetadataRetriever()
+              try {
+                val uri = Uri.parse(string(layer["uri"]))
+                if (uri.scheme == "file") {
+                  retriever.setDataSource(uri.path!!)
+                } else {
+                  retriever.setDataSource(context(), uri)
+                }
+                val frame = retriever.getFrameAtTime((time * 1_000_000.0).toLong(), MediaMetadataRetriever.OPTION_CLOSEST_SYNC)
+                if (frame != null) {
+                  canvas.drawBitmap(frame, null, android.graphics.RectF(0f, 0f, layerW.toFloat(), layerH.toFloat()), paint)
+                  frame.recycle()
+                } else {
+                  paint.color = 0xFF6D7587.toInt()
+                  canvas.drawRect(0f, 0f, layerW.toFloat(), layerH.toFloat(), paint)
+                }
+              } catch (_: Throwable) {
+                paint.color = 0xFF6D7587.toInt()
+                canvas.drawRect(0f, 0f, layerW.toFloat(), layerH.toFloat(), paint)
+              } finally {
+                retriever.release()
               }
             }
             "text" -> {
@@ -286,6 +347,26 @@ class NexusRendererModule : Module() {
           }
         }
       }
+
+      if (muxerStarted && audioExtractor != null && audioTrackIndex >= 0) {
+        val buffer = java.nio.ByteBuffer.allocate(1024 * 1024)
+        val audioInfo = MediaCodec.BufferInfo()
+        audioExtractor!!.seekTo(0, MediaExtractor.SEEK_TO_CLOSEST_SYNC)
+        while (true) {
+          buffer.clear()
+          val size = audioExtractor!!.readSampleData(buffer, 0)
+          if (size < 0) break
+          val presentationTime = audioExtractor!!.sampleTime
+          if (presentationTime > duration * 1_000_000.0) break
+          audioInfo.set(0, size, presentationTime, audioExtractor!!.sampleFlags)
+          buffer.limit(size)
+          muxer.writeSampleData(audioTrackIndex, buffer, audioInfo)
+          audioExtractor!!.advance()
+        }
+        audioExtractor!!.release()
+        audioExtractor = null
+      }
+
       inputSurface.release()
       encoder.stop()
       encoder.release()
