@@ -1,0 +1,26 @@
+{
+  "expo": {
+    "name": "NEXUS EDITOR",
+    "slug": "nexus-editor",
+    "scheme": "nexuseditor",
+    "version": "0.3.0",
+    "orientation": "portrait",
+    "newArchEnabled": true,
+    "android": {
+      "package": "com.nexus.editor",
+      "versionCode": 3,
+      "supportsRTL": true,
+      "permissions": []
+    },
+    "plugins": [
+      "expo-router",
+      "expo-document-picker",
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "يسمح NEXUS EDITOR باختيار الصور لإضافتها إلى لوحات الكولاج."
+        }
+      ]
+    ]
+  }
+}
