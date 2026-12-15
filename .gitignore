@@ -3,6 +3,8 @@ node_modules/
 dist/
 web-build/
 android/
+!modules/nexus-renderer/android/
+!modules/nexus-renderer/android/**
 ios/
 *.jks
 *.keystore

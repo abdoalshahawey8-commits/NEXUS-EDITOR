@@ -2,7 +2,7 @@
 
 Android-first Arabic collage editor built with Expo SDK 54, React Native, and TypeScript.
 
-## Current implementation (0.3.0)
+## Current implementation (0.4.0)
 
 - Arabic-first RTL home dashboard with project creation and recent projects.
 - Local project persistence, autosave, rename, duplicate, and delete.
@@ -19,9 +19,10 @@ Android-first Arabic collage editor built with Expo SDK 54, React Native, and Ty
 - Template Browser with eight editable starting compositions.
 - Asset Library with reusable paper, sticker, frame, text, doodle, and shape elements.
 - Timeline clip data for image and text layers, connected to project persistence.
-- Auto Cutout is shown as a capability check and is not claimed until on-device segmentation is available.
-
-Video editing, project-linked video tracks, audio tracks, animated templates, and MP4 export are **not implemented**. This repository does not yet produce a release APK or claim export support.
+- Native Android MP4 export for the collage canvas, 720p/1080p, 30/60 FPS.
+- Native on-device ML Kit selfie cutout support.
+- Video and audio imports represented in project timeline tracks.
+- Native export currently renders the collage composition. It does not yet composite imported video clips or audio tracks.
 
 ## Run locally
 
@@ -50,6 +51,7 @@ The APK is written to `android/app/build/outputs/apk/debug/app-debug.apk`.
 
 ## Known limitations
 
-- The collage canvas is a still-image composition surface; it has no animation or video rendering engine.
+- Video clips and audio tracks are represented in the timeline but are not yet composited into native MP4 export.
+- Animated text and advanced transitions are still limited to the collage preview.
 - Project data and imported image copies remain inside this app's private storage; uninstalling the app removes them.
 - Validation on a physical Samsung Galaxy A16 and Android APK generation are still required.

@@ -1,4 +1,4 @@
-# NEXUS EDITOR — النسخة 0.3.0
+# NEXUS EDITOR — النسخة 0.4.0
 
 تطبيق Android-first بواجهة عربية، مبني باستخدام Expo SDK 54 وReact Native وTypeScript.
 

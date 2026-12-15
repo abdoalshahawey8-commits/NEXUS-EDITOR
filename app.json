@@ -3,12 +3,12 @@
     "name": "NEXUS EDITOR",
     "slug": "nexus-editor",
     "scheme": "nexuseditor",
-    "version": "0.3.0",
+    "version": "0.4.0",
     "orientation": "portrait",
     "newArchEnabled": true,
     "android": {
       "package": "com.nexus.editor",
-      "versionCode": 3,
+      "versionCode": 4,
       "supportsRTL": true,
       "permissions": []
     },

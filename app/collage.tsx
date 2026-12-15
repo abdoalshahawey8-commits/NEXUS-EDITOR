@@ -12,8 +12,10 @@ import {
   View,
 } from 'react-native';
 import * as ImagePicker from 'expo-image-picker';
+import * as DocumentPicker from 'expo-document-picker';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { CollageLayer, CameraKeyframe, Keyframe, TimelineClip, copyImageIntoProject, createProject, getProject, Project, saveProject } from '../lib/projects';
+import { cutoutImage } from 'nexus-renderer';
 
 const PRESETS = [
   { id: 'scrap', name: 'سكراب بوك', background: '#E9DFC9' },
@@ -143,7 +145,8 @@ export default function CollageStudio() {
   const canvasWidth = Math.min(screenWidth - 36, 520);
   const [project, setProject] = useState<Project | null>(null);
   const [selectedId, setSelectedId] = useState<string | null>(null);
-  const [tab, setTab] = useState<'add' | 'style' | 'layers' | 'motion'>('add');
+  const [selectedClipId, setSelectedClipId] = useState<string | null>(null);
+  const [tab, setTab] = useState<'add' | 'style' | 'layers' | 'motion' | 'timeline'>('add');
   const [playhead, setPlayhead] = useState(0);
   const [playing, setPlaying] = useState(false);
   const [caption, setCaption] = useState('عنوان القصة');
@@ -264,6 +267,7 @@ export default function CollageStudio() {
         Alert.alert('إذن الصور', 'اسمح بالوصول إلى الصور لاختيار عناصر الكولاج.');
         return;
       }
+
       const result = await ImagePicker.launchImageLibraryAsync({
         mediaTypes: ['images'],
         allowsMultipleSelection: true,
@@ -305,6 +309,32 @@ export default function CollageStudio() {
       if (added[0]) setSelectedId(added[0].id);
     } catch {
       Alert.alert('تعذر استيراد الصور', 'لم نتمكن من نسخ الصور إلى ملفات المشروع.');
+    }
+  }
+
+  async function importMedia(kind: 'video' | 'audio') {
+    if (!project) return;
+    try {
+      const result = await DocumentPicker.getDocumentAsync({
+        type: kind === 'video' ? 'video/*' : 'audio/*',
+        copyToCacheDirectory: true,
+        multiple: false,
+      });
+      if (result.canceled) return;
+      const asset = result.assets[0];
+      const clip: TimelineClip = {
+        id: makeId(),
+        kind,
+        uri: asset.uri,
+        label: asset.name,
+        track: kind === 'video' ? 0 : 2,
+        start: 0,
+        duration: project.duration,
+      };
+      setProject({ ...project, clips: [...project.clips, clip] });
+      setTab('timeline');
+    } catch {
+      Alert.alert('تعذر الاستيراد', 'لم نتمكن من استيراد الملف المحدد.');
     }
   }
 
@@ -364,6 +394,26 @@ export default function CollageStudio() {
       ? Math.max(...values) + 1
       : Math.min(...values) - 1;
     updateLayer(selected.id, { z });
+  }
+
+  async function runAutoCutout() {
+    if (!selected?.uri) {
+      Alert.alert('اختر صورة', 'حدد طبقة صورة قبل تشغيل الفصل التلقائي.');
+      return;
+    }
+    try {
+      const result = await cutoutImage({
+        uri: selected.uri,
+        outputName: `${project?.id ?? 'nexus'}-cutout`,
+      });
+      updateLayer(selected.id, { uri: result.uri });
+      Alert.alert('تم الفصل', 'أصبح العنصر شفافًا وخلفيته مفصولة كطبقة PNG.');
+    } catch (error) {
+      Alert.alert(
+        'تعذر الفصل',
+        error instanceof Error ? error.message : 'الجيل الحالي للجهاز أو النموذج غير متاح.',
+      );
+    }
   }
 
   function applySmartLayout(layout: 'balanced' | 'storyboard' | 'editorial') {
@@ -480,6 +530,41 @@ export default function CollageStudio() {
     updateLayer(selected.id, { keyframes: selected.keyframes.filter(frame => frame.id !== frameId) });
   }
 
+  function splitSelectedClip() {
+    if (!project || !selectedClipId) return;
+    const clip = project.clips.find(item => item.id === selectedClipId);
+    if (!clip) return;
+    const localTime = playhead - clip.start;
+    if (localTime <= 0.1 || localTime >= clip.duration - 0.1) return;
+    const left = { ...clip, duration: localTime };
+    const right: TimelineClip = {
+      ...clip,
+      id: makeId(),
+      label: `${clip.label} · مقطع 2`,
+      start: clip.start + localTime,
+      duration: clip.duration - localTime,
+    };
+    setProject({
+      ...project,
+      clips: project.clips.map(item => item.id === clip.id ? left : item).concat(right),
+    });
+  }
+
+  function trimSelectedClip(direction: 'start' | 'end') {
+    if (!project || !selectedClipId) return;
+    setProject({
+      ...project,
+      clips: project.clips.map(clip => {
+        if (clip.id !== selectedClipId) return clip;
+        if (direction === 'start') {
+          const delta = Math.min(0.5, Math.max(0, clip.duration - 0.5));
+          return { ...clip, start: clip.start + delta, duration: clip.duration - delta };
+        }
+        return { ...clip, duration: Math.max(0.5, clip.duration - 0.5) };
+      }),
+    });
+  }
+
   if (loading || !project) {
     return <View style={c.loading}><Text style={c.loadingText}>جارٍ فتح المشروع…</Text></View>;
   }
@@ -492,7 +577,12 @@ export default function CollageStudio() {
           <Text style={c.brand}>NEXUS <Text style={c.accent}>COLLAGE</Text></Text>
           <Text numberOfLines={1} style={c.projectName}>{project.title}</Text>
         </View>
-        <View style={c.saved}><View style={c.savedDot} /><Text style={c.savedText}>حفظ تلقائي</Text></View>
+        <View style={c.headerActions}>
+          <Pressable onPress={() => router.push({ pathname: '/export', params: { projectId: project.id } })} style={c.exportButton}>
+            <Text style={c.exportText}>تصدير</Text>
+          </Pressable>
+          <View style={c.saved}><View style={c.savedDot} /><Text style={c.savedText}>حفظ</Text></View>
+        </View>
       </View>
 
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={c.presets}>
@@ -563,10 +653,10 @@ export default function CollageStudio() {
       </View>
 
       <View style={c.tabs}>
-        {(['add', 'style', 'layers', 'motion'] as const).map(item => (
+        {(['add', 'style', 'layers', 'motion', 'timeline'] as const).map(item => (
           <Pressable key={item} onPress={() => setTab(item)} style={[c.tab, tab === item && c.tabActive]}>
             <Text style={[c.tabText, tab === item && c.tabTextActive]}>
-              {item === 'add' ? 'إضافة' : item === 'style' ? 'التنسيق' : item === 'layers' ? 'الطبقات' : 'الحركة'}
+              {item === 'add' ? 'إضافة' : item === 'style' ? 'التنسيق' : item === 'layers' ? 'الطبقات' : item === 'motion' ? 'الحركة' : 'الخط الزمني'}
             </Text>
           </Pressable>
         ))}
@@ -580,12 +670,11 @@ export default function CollageStudio() {
             <Pressable style={c.addButton} onPress={() => addLayer('paper')}><Text style={c.addIcon}>▤</Text><Text style={c.addLabel}>ورقة</Text></Pressable>
             <Pressable style={c.addButton} onPress={() => addLayer('pin')}><Text style={c.addIcon}>●</Text><Text style={c.addLabel}>دبوس</Text></Pressable>
             <Pressable style={c.addButton} onPress={() => addLayer('line')}><Text style={c.addIcon}>／</Text><Text style={c.addLabel}>خيط</Text></Pressable>
+            <Pressable style={c.addButton} onPress={() => void importMedia('video')}><Text style={c.addIcon}>▶</Text><Text style={c.addLabel}>فيديو</Text></Pressable>
+            <Pressable style={c.addButton} onPress={() => void importMedia('audio')}><Text style={c.addIcon}>♫</Text><Text style={c.addLabel}>صوت</Text></Pressable>
             <Pressable
               style={c.addButton}
-              onPress={() => Alert.alert(
-                'Auto Cutout',
-                'فصل الخلفية غير متاح في هذه المرحلة بدون مكتبة Segmentation آمنة ومتوافقة مع الجهاز. لا يتم تقديمها كميزة مفعلة.',
-              )}
+              onPress={() => void runAutoCutout()}
             >
               <Text style={c.addIcon}>✂</Text><Text style={c.addLabel}>قص تلقائي*</Text>
             </Pressable>
@@ -804,6 +893,66 @@ export default function CollageStudio() {
         </View>
       )}
 
+      {tab === 'timeline' && (
+        <View style={c.panel}>
+          <View style={c.controlRow}>
+            <Pressable style={[c.chip, c.chipOn]} onPress={() => {
+              if (playhead >= project.duration) setPlayhead(0);
+              setPlaying(current => !current);
+            }}>
+              <Text style={c.chipText}>{playing ? 'إيقاف المؤقت' : 'تشغيل'}</Text>
+            </Pressable>
+            <Pressable style={c.chip} onPress={() => setPlayhead(Math.max(0, playhead - 0.5))}>
+              <Text style={c.chipText}>−0.5s</Text>
+            </Pressable>
+            <Pressable style={c.chip} onPress={() => setPlayhead(Math.min(project.duration, playhead + 0.5))}>
+              <Text style={c.chipText}>+0.5s</Text>
+            </Pressable>
+          </View>
+          <Text style={c.label}>رأس التشغيل {playhead.toFixed(1)} ثانية</Text>
+          <View style={c.timeline}>
+            <View style={[c.timelinePlayhead, { left: `${project.duration ? playhead / project.duration * 100 : 0}%` }]} />
+          </View>
+
+          {[0, 1, 2].map(track => (
+            <View key={track} style={c.trackRow}>
+              <Text style={c.trackLabel}>{track === 0 ? 'صور' : track === 1 ? 'نص' : 'صوت'}</Text>
+              <View style={c.trackContent}>
+                {project.clips.filter(clip => clip.track === track).map(clip => (
+                  <Pressable
+                    key={clip.id}
+                    onPress={() => setSelectedClipId(clip.id)}
+                    style={[
+                      c.timelineClip,
+                      selectedClipId === clip.id && c.timelineClipSelected,
+                      {
+                        left: `${project.duration ? clip.start / project.duration * 100 : 0}%`,
+                        width: `${project.duration ? Math.max(8, clip.duration / project.duration * 100) : 8}%`,
+                      },
+                    ]}
+                  >
+                    <Text numberOfLines={1} style={c.timelineClipText}>{clip.label}</Text>
+                  </Pressable>
+                ))}
+              </View>
+            </View>
+          ))}
+
+          {selectedClipId ? (
+            <View style={c.controlRow}>
+              <Pressable style={c.chip} onPress={() => trimSelectedClip('start')}><Text style={c.chipText}>قص البداية</Text></Pressable>
+              <Pressable style={c.chip} onPress={() => trimSelectedClip('end')}><Text style={c.chipText}>قص النهاية</Text></Pressable>
+              <Pressable style={c.chip} onPress={splitSelectedClip}><Text style={c.chipText}>تقسيم عند الرأس</Text></Pressable>
+              <Pressable style={c.chip} onPress={() => {
+                setProject({ ...project, clips: project.clips.filter(clip => clip.id !== selectedClipId) });
+                setSelectedClipId(null);
+              }}><Text style={c.deleteText}>حذف المقطع</Text></Pressable>
+            </View>
+          ) : <Text style={c.hint}>اختر مقطعًا من المسار لتطبيق القص والتقسيم والحذف.</Text>}
+          {project.clips.length === 0 && <Text style={c.hint}>استورد صورًا أو أضف نصًا لظهر المقاطع هنا.</Text>}
+        </View>
+      )}
+
       <View style={c.notice}>
         <Text style={c.noticeTitle}>حالة الميزات</Text>
         <Text style={c.noticeText}>تعمل Smart Layout وStyle Generator وMotion Presets وCamera وLayer Parenting وKeyframes في المعاينة مع الحفظ المحلي. Auto Cutout يعتمد على نموذج segmentation غير متاح حاليًا؛ تحرير المسارات وتصدير MP4 لم يُنفذا بعد.</Text>
@@ -824,6 +973,9 @@ const c = StyleSheet.create({
   brand: { color: '#F4F5FA', fontSize: 17, fontWeight: '900', letterSpacing: 1, writingDirection: 'ltr' },
   accent: { color: '#A58CFF' },
   projectName: { color: '#8993A8', fontSize: 10, marginTop: 3 },
+  headerActions: { alignItems: 'flex-end', gap: 5 },
+  exportButton: { backgroundColor: '#7658F5', borderRadius: 8, paddingHorizontal: 10, paddingVertical: 7 },
+  exportText: { color: '#FFF', fontSize: 10, fontWeight: '900' },
   saved: { flexDirection: 'row', alignItems: 'center', gap: 5 },
   savedDot: { width: 6, height: 6, borderRadius: 4, backgroundColor: '#52C994' },
   savedText: { color: '#8E9AAF', fontSize: 9 },
@@ -876,6 +1028,12 @@ const c = StyleSheet.create({
   keyframeRow: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 6, borderBottomWidth: 1, borderBottomColor: '#252D40' },
   keyframeTime: { paddingHorizontal: 9, paddingVertical: 7, borderRadius: 8, backgroundColor: '#302650' },
   keyframeText: { color: '#C7B9FF', fontSize: 10, fontWeight: '800' },
+  trackRow: { minHeight: 48, flexDirection: 'row', alignItems: 'center', gap: 7 },
+  trackLabel: { width: 38, color: '#8791A6', fontSize: 9, textAlign: 'center' },
+  trackContent: { flex: 1, height: 38, position: 'relative', backgroundColor: '#0B101A', borderRadius: 8, overflow: 'hidden', borderWidth: 1, borderColor: '#252D40' },
+  timelineClip: { position: 'absolute', top: 4, bottom: 4, minWidth: 34, backgroundColor: '#302650', borderRadius: 6, borderWidth: 1, borderColor: '#6D5BA9', alignItems: 'center', justifyContent: 'center', paddingHorizontal: 4 },
+  timelineClipSelected: { borderColor: '#C7B9FF', backgroundColor: '#4A3D75' },
+  timelineClipText: { color: '#E5E8F1', fontSize: 8, textAlign: 'center' },
   layerRow: { padding: 10, backgroundColor: '#1A2232', borderRadius: 9, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 10 },
   layerSelected: { borderWidth: 1, borderColor: '#9B83FF' },
   layerName: { color: '#E5E8F1', fontSize: 11, fontWeight: '700', flex: 1 },

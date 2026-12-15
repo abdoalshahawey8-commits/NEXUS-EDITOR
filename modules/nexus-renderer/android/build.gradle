@@ -1,0 +1,20 @@
+apply plugin: 'com.android.library'
+apply plugin: 'kotlin-android'
+apply plugin: 'expo-module-gradle-plugin'
+
+group = 'expo.modules.nexusrenderer'
+version = '1.0.0'
+
+android {
+  namespace 'expo.modules.nexusrenderer'
+  compileSdkVersion safeExtGet('compileSdkVersion', 35)
+
+  defaultConfig {
+    minSdkVersion safeExtGet('minSdkVersion', 24)
+    targetSdkVersion safeExtGet('targetSdkVersion', 35)
+  }
+}
+
+dependencies {
+  implementation 'com.google.mlkit:segmentation-selfie:16.0.0-beta5'
+}
